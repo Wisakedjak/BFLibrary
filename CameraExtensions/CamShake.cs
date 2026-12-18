@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace BFL.CameraExtensions
 {
+    [DefaultExecutionOrder(10000)]
     public class CamShake : MonoBehaviour
     {
         [Range(0f, 1f)]
@@ -10,9 +11,11 @@ namespace BFL.CameraExtensions
         [Range(0f, 10f)]
         public float rotationInfluence = 0f;
 
-        private Vector3 OriginalPos;
-        private Quaternion OriginalRot;
-        private bool isShakeRunning = false;
+        private float remaining, durationSeconds, intensity;
+        private Vector3 basePosition, shakenPosition;
+        private Quaternion baseRotation, shakenRotation;
+        private bool applied;
+        private readonly WaitForEndOfFrame endOfFrame = new WaitForEndOfFrame();
 
         /// <summary>
         /// Will shake the camera with a random value between minIntensity and maxIntensity for duration
@@ -22,40 +25,50 @@ namespace BFL.CameraExtensions
         /// <param name="duration"></param>
         public void Shake(float minIntensity, float maxIntensity, float duration)
         {
-            if (isShakeRunning)
-                return;
-
-            OriginalPos = transform.position;
-            OriginalRot = transform.rotation;
-
-            float shake = Random.Range(minIntensity, maxIntensity) * shakeInfluence;
-            duration *= shakeInfluence;
-
-            StartCoroutine(ProcessShake(shake, duration));
+            if (remaining > 0f || !isActiveAndEnabled) return;
+            durationSeconds = duration * shakeInfluence;
+            remaining = durationSeconds;
+            intensity = Random.Range(minIntensity, maxIntensity) * shakeInfluence;
         }
 
-        IEnumerator ProcessShake(float shake, float duration)
+        /// <summary>Applies the shake offset after normal camera movement.</summary>
+        private void LateUpdate()
         {
-            isShakeRunning = true;
-            float countdown = duration;
-            float initialShake = shake;
+            RestorePose();
+            if (remaining <= 0f) return;
+            float amplitude = intensity * remaining / durationSeconds;
+            remaining -= Time.deltaTime;
+            basePosition = transform.localPosition;
+            baseRotation = transform.localRotation;
+            shakenPosition = basePosition + Random.insideUnitSphere * amplitude;
+            shakenRotation = baseRotation * Quaternion.Euler(Random.insideUnitSphere * amplitude * rotationInfluence);
+            transform.SetLocalPositionAndRotation(shakenPosition, shakenRotation);
+            applied = true;
+            StartCoroutine(RestoreAfterRender());
+        }
 
-            while (countdown > 0)
-            {
-                countdown -= Time.deltaTime;
+        /// <summary>Restores the camera pose after the shaken frame renders.</summary>
+        private IEnumerator RestoreAfterRender()
+        {
+            yield return endOfFrame;
+            RestorePose();
+        }
 
-                float lerpIntensity = countdown / duration;
-                shake = Mathf.Lerp(0f, initialShake, lerpIntensity);
+        /// <summary>Removes the last applied shake offset if it still owns the pose.</summary>
+        private void RestorePose()
+        {
+            if (!applied) return;
+            if (transform.localPosition == shakenPosition) transform.localPosition = basePosition;
+            if (transform.localRotation == shakenRotation) transform.localRotation = baseRotation;
+            applied = false;
+        }
 
-                transform.position = OriginalPos + Random.insideUnitSphere * shake;
-                transform.rotation = Quaternion.Euler(OriginalRot.eulerAngles + Random.insideUnitSphere * shake * rotationInfluence);
-
-                yield return null;
-            }
-
-            transform.position = OriginalPos;
-            transform.rotation = OriginalRot;
-            isShakeRunning = false;
+        /// <summary>Stops shake processing and restores the last camera pose.</summary>
+        private void OnDisable()
+        {
+            StopAllCoroutines();
+            RestorePose();
+            remaining = 0f;
         }
     }
 }

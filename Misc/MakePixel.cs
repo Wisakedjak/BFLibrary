@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using DG.Tweening;
 
 namespace BFL
 {
@@ -10,34 +9,34 @@ namespace BFL
         public Camera cam;
         public GameObject cube;
         Texture2D texture;
-        float pixelValue = 5;
         MeshRenderer Renderer;
-        Collider collider;
         bool makePixelActive;
         Vector3 pos, cubeScale, scale;
-        public float CubeSize;
+        [Min(0.001f)] public float CubeSize = 1f;
 
+        /// <summary>Caches texture, geometry and pixel dimensions.</summary>
         void Start()
         {
             cam = GetComponent<Camera>();
             Renderer = GetComponent<MeshRenderer>();
-            collider = GetComponent<MeshCollider>();
             texture = Renderer.material.mainTexture as Texture2D;
-            cube.transform.localScale = Vector3.one * CubeSize;
 
             pos = transform.position;
-            cubeScale = cube.transform.localScale;
+            cubeScale = Vector3.one * Mathf.Max(0.001f, CubeSize);
             scale = transform.localScale;
         }
 
+        /// <summary>Starts pixel generation when Space is pressed.</summary>
         void Update()
         {
             if (Input.GetKeyDown(KeyCode.Space) && !makePixelActive)
             {
-                StartCoroutine(nameof(MakePixelCoroutine));
+                makePixelActive = true;
+                StartCoroutine(MakePixelCoroutine());
             }
         }
 
+        /// <summary>Samples the hit texture and spawns a colored cube at the hit point.</summary>
         void Paint(Vector3 rayPos)
         {
             RaycastHit hit;
@@ -51,10 +50,31 @@ namespace BFL
             //ColorControl(hit.textureCoord);
             GameObject cube_ = Instantiate(cube, hit.point, Quaternion.identity);
             cube_.transform.localScale = cubeScale * 2f;
-            cube_.transform.DOScale(cubeScale, 2f).SetEase(Ease.OutElastic);
+            StartCoroutine(AnimatePixel(cube_.transform));
             cube_.GetComponent<MeshRenderer>().material.color = color;
         }
 
+        /// <summary>Animates a generated cube down to its configured scale.</summary>
+        private IEnumerator AnimatePixel(Transform pixel)
+        {
+            for (float elapsed = 0f; pixel && elapsed < 2f; elapsed += Time.deltaTime)
+            {
+                float t = elapsed / 2f;
+                float offset = Mathf.Pow(2f, -10f * t) * Mathf.Cos(t * 2f * Mathf.PI / 0.3f);
+                pixel.localScale = cubeScale * (1f + offset);
+                yield return null;
+            }
+            if (pixel) pixel.localScale = cubeScale;
+        }
+
+        /// <summary>Stops pixel generation and releases the running flag.</summary>
+        private void OnDisable()
+        {
+            StopAllCoroutines();
+            makePixelActive = false;
+        }
+
+        /// <summary>Tests whether the ray hits a non-white, non-transparent pixel.</summary>
         bool ColorControl(Vector3 rayPos)
         {
             RaycastHit hit;
@@ -75,6 +95,7 @@ namespace BFL
             }
         }
 
+        /// <summary>Scans the textured surface in batches and generates cubes for matching pixels.</summary>
         IEnumerator MakePixelCoroutine()
         {
             yield return new WaitForSeconds(1f);
@@ -83,6 +104,7 @@ namespace BFL
             rayPos.x -= scale.x * 5 - (cubeScale.x / 2);
             rayPos.z -= 1f;
             //Instantiate(cube,pos,Quaternion.identity);
+            int samples = 0;
             while (true)
             {
                 if (ColorControl(rayPos))
@@ -91,6 +113,7 @@ namespace BFL
                     yield return new WaitForSeconds(0.001f);
                 }
 
+                if (++samples % 256 == 0) yield return null;
                 rayPos.x += cubeScale.x;
                 if (rayPos.x >= pos.x + scale.x * 5)
                 {
@@ -99,12 +122,9 @@ namespace BFL
                     rayPos.y -= cubeScale.y;
                 }
 
-                if (rayPos.y < -(scale.y * 5 - (cubeScale.y / 2)))
+                if (rayPos.y < pos.y - (scale.y * 5 - (cubeScale.y / 2)))
                 {
-                    collider.enabled = false;
-                    yield return new WaitForSeconds(4f);
-                    //CubeHandler.Instance.AddComponentCubes();
-                    //CubeHandler.Instance.ExplosionForceOP();
+                    makePixelActive = false;
                     break;
                 }
             }

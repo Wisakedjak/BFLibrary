@@ -9,12 +9,39 @@ namespace BFL
 {
     public abstract class PrefabPool : IPool
     {
+        public Component SourcePrefab { get; protected set; }
+        public int PeakActive { get; protected set; }
+        public int CreatedOnDemand { get; protected set; }
+        public int MaxCapacity { get; protected set; } = int.MaxValue;
+        public bool CanExpand { get; protected set; } = true;
+#if UNITY_EDITOR
+        private static readonly List<System.WeakReference<PrefabPool>> observedPools = new List<System.WeakReference<PrefabPool>>();
+
+        /// <summary>Fills the caller's list with live pools available to the monitor.</summary>
+        public static void GetObservedPools(List<PrefabPool> results)
+        {
+            results.Clear();
+            for (int i = observedPools.Count - 1; i >= 0; i--)
+            {
+                if (observedPools[i].TryGetTarget(out var pool) && pool.SourcePrefab)
+                    results.Add(pool);
+                else
+                    observedPools.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Registers this pool weakly with the Editor monitor.</summary>
+        protected void RegisterForInspection() => observedPools.Add(new System.WeakReference<PrefabPool>(this));
+#endif
         public abstract int TotalCount { get; }
         public abstract int ActiveCount { get; }
         public abstract int ReserveCount { get; }
 
+        /// <summary>Ends the current checkout and releases the instance to its pool.</summary>
         public abstract void Return(GameObject gameObject);
+        /// <summary>Destroys reserve instances while preserving active checkouts.</summary>
         public abstract void Clear();
+        /// <summary>Releases pool resources and ends tracked lifetimes.</summary>
         public abstract void Dispose();
     }
 
@@ -23,7 +50,8 @@ namespace BFL
     /// </summary>
     public class PrefabPool<T> : PrefabPool, IPool<T> where T : Component
     {
-        public override int TotalCount => ActiveCount + ReserveCount;
+        public override int TotalCount => ActiveCount + ReserveCount + inTransition;
+        private int inTransition;
         public override int ActiveCount => activeInstances.Count;
         public override int ReserveCount => reserveInstances.Count;
 
@@ -54,6 +82,10 @@ namespace BFL
             Assert.IsNotNull(root);
 
             this.prefab = prefab;
+            SourcePrefab = prefab;
+#if UNITY_EDITOR
+            RegisterForInspection();
+#endif
             hasTrailRenderers = prefab.GetComponentInChildren<TrailRenderer>(true) != null;
             prefabScale = prefab.transform.localScale;
 
@@ -63,7 +95,7 @@ namespace BFL
 
         /// <summary>
         /// Retrieve an instance of the configured prefab from the pool, creating a new instance if necessary.
-        /// Returns the instance as disabled so that the invoking system can control when to re-enable the instance.
+        /// Activates the instance and throws if configured capacity is exhausted.
         /// </summary>
         public PooledInstance<T> Acquire()
         {
@@ -72,7 +104,7 @@ namespace BFL
 
         /// <summary>
         /// Retrieve an instance of the configured prefab from the pool, creating a new instance if necessary.
-        /// Returns the instance as disabled so that the invoking system can control when to re-enable the instance.
+        /// Applies the requested parent and pose before optional activation.
         /// </summary>
         public PooledInstance<T> Acquire(
             bool activate,
@@ -80,23 +112,51 @@ namespace BFL
             Vector3 localPosition, 
             Quaternion localRotation)
         {
+            if (TryAcquire(out var result, activate, parent, localPosition, localRotation))
+                return result;
+            throw new System.InvalidOperationException("Pool capacity exhausted. Use TryAcquire for optional spawns.");
+        }
+
+        /// <summary>Sets the total allocation budget and whether acquiring may instantiate additional objects.</summary>
+        public void Configure(int maxCapacity, bool canExpand = true)
+        {
+            if (maxCapacity < 0 || maxCapacity < TotalCount)
+                throw new System.ArgumentOutOfRangeException(nameof(maxCapacity), "Capacity must cover existing objects.");
+            MaxCapacity = maxCapacity;
+            CanExpand = canExpand;
+        }
+
+        /// <summary>Attempts to rent an instance without exceeding the configured budget.</summary>
+        public bool TryAcquire(out PooledInstance<T> result, bool activate = true, Transform parent = null,
+            Vector3 localPosition = default, Quaternion? localRotation = null)
+        {
+            result = null;
             Assert.IsFalse(isDisposed);
             Assert.IsNotNull(poolRoot);
 
             T instance = null;
+            while (reserveInstances.Count > 0 && !reserveInstances.Peek()) reserveInstances.Pop();
             if (reserveInstances.Count > 0)
             {
                 instance = reserveInstances.Pop();
             }
             else
             {
+                if (!CanExpand) return false;
+                if (TotalCount >= MaxCapacity)
+                {
+                    activeInstances.RemoveAll(lease => !lease.RawInstance);
+                    if (TotalCount >= MaxCapacity) return false;
+                }
                 instance = CreateInstance();
+                CreatedOnDemand++;
             }
 
             var pooledInstance = new PooledPrefabInstance<T>(instance, this);
 
             // Track the new instance and its lifecycle token
             activeInstances.Add(pooledInstance);
+            PeakActive = Mathf.Max(PeakActive, ActiveCount);
 
             // Unparent from the disabled root and reparent to the new parent (if any)
             var instanceTransform = instance.transform;
@@ -104,7 +164,7 @@ namespace BFL
             
             // Set our new position and rotation before running OnAcquire()
             instanceTransform.localPosition = localPosition;
-            instanceTransform.localRotation = localRotation;
+            instanceTransform.localRotation = localRotation ?? Quaternion.identity;
 
             // Run editor check to make sure no one is adding or removing IPooledComponents after acquisition
             EditorEnsurePooledComponentsMatchCachedValues(instance.gameObject);
@@ -134,9 +194,11 @@ namespace BFL
                 pooledInstance.Instance.gameObject.SetActive(true);    
             }
             
-            return pooledInstance;
+            result = pooledInstance;
+            return true;
         }
 
+        /// <summary>Ends the current checkout and releases the instance to its pool.</summary>
         public override void Return(GameObject gameObject)
         {
             Assert.IsNotNull(gameObject);
@@ -146,6 +208,7 @@ namespace BFL
             Return(instance);
         }
 
+        /// <summary>Ends the current checkout and releases the instance to its pool.</summary>
         public void Return(T instance)
         {
             if (isDisposed || poolRoot == null)
@@ -179,6 +242,32 @@ namespace BFL
                 $"Component {instance} cannot be returned as it is of type {instance.GetType()}, but this pool expects type {prefab.GetType()}.");
 #endif
 
+            int instanceIndex = -1;
+            for (int i = activeInstances.Count - 1; i >= 0; i--)
+            {
+                if (activeInstances[i].RawInstance == instance)
+                {
+                    instanceIndex = i;
+                    break;
+                }
+            }
+
+            if (instanceIndex < 0)
+                throw new System.InvalidOperationException("The instance is not active in this pool.");
+
+            var pooledInstance = activeInstances[instanceIndex];
+            activeInstances.RemoveAt(instanceIndex);
+            inTransition++;
+            try
+            {
+                FinishReturn(instance, pooledInstance);
+            }
+            finally { inTransition--; }
+        }
+
+        /// <summary>Runs return callbacks and transfers the checkout into reserve.</summary>
+        private void FinishReturn(T instance, PooledPrefabInstance<T> pooledInstance)
+        {
             // Notify any IPooledComponents that they're being returned
             var pooledComponents = pooledComponentMap[instance.gameObject];
             foreach (var component in pooledComponents)
@@ -196,26 +285,6 @@ namespace BFL
             instance.transform.SetParent(poolRoot, false);
             instance.transform.localScale = prefabScale;
 
-            // Search from the back of the collection to the front so that frequently pooled and unpooled
-            // objects don't have to search through the oldest instances first to find themselves
-            // Perform this search after we have already processed OnReturn() so that any callbacks
-            // that interact with the pool have already occurred
-            int instanceIndex = -1;
-            for (int i = activeInstances.Count - 1; i >= 0; i--)
-            {
-                if (activeInstances[i].Instance == instance)
-                {
-                    instanceIndex = i;
-                    break;
-                }
-            }
-
-            var pooledInstance = activeInstances[instanceIndex];
-
-            Assert.IsTrue(instanceIndex >= 0,
-                $"Component {instance} cannot be returned as it is not considered an active instance by this pool.");
-
-            activeInstances.RemoveAt(instanceIndex);
             if (pooledInstance.IsValid)
             {
                 reserveInstances.Push(instance);
@@ -232,9 +301,10 @@ namespace BFL
         public void PreWarm(int capacity)
         {
             Assert.IsFalse(isDisposed);
+            if (capacity < 0 || capacity > MaxCapacity)
+                throw new System.ArgumentOutOfRangeException(nameof(capacity));
 
-            var needInReserve = capacity - ActiveCount;
-            while (reserveInstances.Count < needInReserve)
+            while (TotalCount < capacity)
             {
                 reserveInstances.Push(CreateInstance());
             }
@@ -260,6 +330,7 @@ namespace BFL
             reserveInstances.Clear();
         }
 
+        /// <summary>Releases pool resources and ends tracked lifetimes.</summary>
         public override void Dispose()
         {
             if (isDisposed)
@@ -272,13 +343,17 @@ namespace BFL
                 Object.Destroy(poolRoot.gameObject);
             }
 
+            foreach (var lease in activeInstances)
+                ((IPooledLifetime)lease).MarkInvalid();
             activeInstances.Clear();
+            SourcePrefab = null;
             reserveInstances.Clear();
             pooledComponentMap.Clear();
 
             isDisposed = true;
         }
 
+        /// <summary>Clones the prefab and caches its pooling callbacks and trail renderers.</summary>
         private T CreateInstance()
         {
             if (prefab == null)
@@ -288,7 +363,10 @@ namespace BFL
             }
 
             // Instantiate the instance, allowing Awake() and Start() to run
-            var instance = Object.Instantiate(prefab, poolRoot);
+            T instance;
+            inTransition++;
+            try { instance = Object.Instantiate(prefab, poolRoot); }
+            finally { inTransition--; }
             instance.gameObject.SetActive(false);
 
             var pooledObject = instance.gameObject.AddComponent<PooledObject>();
@@ -304,6 +382,7 @@ namespace BFL
             return instance;
         }
 
+        /// <summary>Checks the instance's pooled component count against its creation-time cache.</summary>
         [Conditional("UNITY_EDITOR")]
         private void EditorEnsurePooledComponentsMatchCachedValues(GameObject instance)
         {

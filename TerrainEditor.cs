@@ -1,4 +1,4 @@
-namespace BFL;
+namespace BFL
 {
     using System;
 using UnityEngine;
@@ -13,14 +13,14 @@ public sealed class TerrainEditor : MonoBehaviour
     /// </summary>
     [SerializeField]
     [Tooltip("The width of the brush.")]
-    private int brushWidth;
+    private int brushWidth = 1;
  
     /// <summary>
     /// The height of the brush.
     /// </summary>
     [SerializeField]
     [Tooltip("The height of the brush.")]
-    private int brushHeight;
+    private int brushHeight = 1;
  
     /// <summary>
     /// The strength of the brush.
@@ -69,17 +69,37 @@ public sealed class TerrainEditor : MonoBehaviour
         Smooth,
     }
  
+    /// <summary>Caches the main camera for terrain picking.</summary>
     private void Start()
     {
         _camera = Camera.main;
     }
  
+    private TerrainData pendingHeightmap;
+
+    /// <summary>Synchronizes the pending terrain heightmap after a brush stroke.</summary>
+    private void FlushHeightmap()
+    {
+        if (pendingHeightmap) pendingHeightmap.SyncHeightmap();
+        pendingHeightmap = null;
+    }
+
+    /// <summary>Commits any pending terrain edits.</summary>
+    private void OnDisable() => FlushHeightmap();
+
+    /// <summary>Applies the selected brush operation while the pointer is held.</summary>
     private void Update()
     {
-        if (!Input.GetMouseButton(0) || !Physics.Raycast(_camera.ScreenPointToRay(Input.mousePosition), out RaycastHit hitInfo)) return;
+        if (!Input.GetMouseButton(0))
+        {
+            FlushHeightmap();
+            return;
+        }
+        if (!_camera || !Physics.Raycast(_camera.ScreenPointToRay(Input.mousePosition), out RaycastHit hitInfo)) return;
  
         if (hitInfo.transform.TryGetComponent(out Terrain terrain))
         {
+            if (pendingHeightmap && pendingHeightmap != terrain.terrainData) FlushHeightmap();
             _targetTerrain = terrain;
  
             _targetTerrainData = _targetTerrain.terrainData;
@@ -142,6 +162,7 @@ public sealed class TerrainEditor : MonoBehaviour
         }
     }
  
+    /// <summary>Maps world coordinates to continuous heightmap sample coordinates.</summary>
     private Vector3 WorldToTerrainPosition(Vector3 worldPosition)
     {
         Vector3 terrainPosition = worldPosition - _targetTerrain.GetPosition();
@@ -152,31 +173,34 @@ public sealed class TerrainEditor : MonoBehaviour
  
         terrainPosition = new Vector3(terrainPosition.x / terrainSize.x, terrainPosition.y / terrainSize.y, terrainPosition.z / terrainSize.z);
  
-        return new Vector3(terrainPosition.x * heightmapResolution, 0.0f, terrainPosition.z * heightmapResolution);
+        return new Vector3(terrainPosition.x * (heightmapResolution - 1), 0.0f, terrainPosition.z * (heightmapResolution - 1));
     }
  
+    /// <summary>Clamps the brush origin to valid heightmap indices.</summary>
     private (int, int) ClampBrushPosition(Vector3 brushWorldPosition)
     {
         Vector3 terrainPosition = WorldToTerrainPosition(brushWorldPosition);
  
         int heightmapResolution = _targetTerrainData.heightmapResolution;
  
-        int clampedBrushX = (int)Math.Min(Math.Max((terrainPosition.x - brushWidth * 0.5f), 0), heightmapResolution);
-        int clampedBrushY = (int)Math.Min(Math.Max((terrainPosition.z - brushHeight * 0.5f), 0), heightmapResolution);
+        int clampedBrushX = Mathf.Clamp(Mathf.RoundToInt(terrainPosition.x) - Math.Max(1, brushWidth) / 2, 0, heightmapResolution - 1);
+        int clampedBrushY = Mathf.Clamp(Mathf.RoundToInt(terrainPosition.z) - Math.Max(1, brushHeight) / 2, 0, heightmapResolution - 1);
  
         return (clampedBrushX, clampedBrushY);
     }
  
+    /// <summary>Limits the brush extent to the samples remaining at the terrain edge.</summary>
     private (int, int) ClampBrushSize(int brushX, int brushY)
     {
         int heightmapResolution = _targetTerrainData.heightmapResolution;
  
-        int clampedBrushWidth = Math.Min(brushWidth, heightmapResolution - brushX);
-        int clampedBrushHeight = Math.Min(brushHeight, heightmapResolution - brushY);
+        int clampedBrushWidth = Math.Min(Math.Max(1, brushWidth), heightmapResolution - brushX);
+        int clampedBrushHeight = Math.Min(Math.Max(1, brushHeight), heightmapResolution - brushY);
  
         return (clampedBrushWidth, clampedBrushHeight);
     }
  
+    /// <summary>Raises samples under the brush using strength and elapsed time.</summary>
     private void RaiseTerrain(Vector3 brushWorldPosition)
     {
         (int clampedBrushX, int clampedBrushY) = ClampBrushPosition(brushWorldPosition);
@@ -191,13 +215,15 @@ public sealed class TerrainEditor : MonoBehaviour
         {
             for (int x = 0; x < clampedBrushWidth; x++)
             {
-                heights[y, x] += increment;
+                heights[y, x] = Mathf.Clamp01(heights[y, x] + increment);
             }
         }
  
-        _targetTerrainData.SetHeights(clampedBrushX, clampedBrushY, heights);
+        pendingHeightmap = _targetTerrainData;
+        pendingHeightmap.SetHeightsDelayLOD(clampedBrushX, clampedBrushY, heights);
     }
  
+    /// <summary>Lowers samples under the brush using strength and elapsed time.</summary>
     private void LowerTerrain(Vector3 brushWorldPosition)
     {
         (int clampedBrushX, int clampedBrushY) = ClampBrushPosition(brushWorldPosition);
@@ -212,13 +238,15 @@ public sealed class TerrainEditor : MonoBehaviour
         {
             for (int x = 0; x < clampedBrushWidth; x++)
             {
-                heights[y, x] -= decrement;
+                heights[y, x] = Mathf.Clamp01(heights[y, x] - decrement);
             }
         }
  
-        _targetTerrainData.SetHeights(clampedBrushX, clampedBrushY, heights);
+        pendingHeightmap = _targetTerrainData;
+        pendingHeightmap.SetHeightsDelayLOD(clampedBrushX, clampedBrushY, heights);
     }
  
+    /// <summary>Writes the sampled normalized height throughout the brush footprint.</summary>
     private void FlattenTerrain(Vector3 brushWorldPosition, float height)
     {
         (int clampedBrushX, int clampedBrushY) = ClampBrushPosition(brushWorldPosition);
@@ -235,16 +263,21 @@ public sealed class TerrainEditor : MonoBehaviour
             }
         }
  
-        _targetTerrainData.SetHeights(clampedBrushX, clampedBrushY, heights);
+        pendingHeightmap = _targetTerrainData;
+        pendingHeightmap.SetHeightsDelayLOD(clampedBrushX, clampedBrushY, heights);
     }
  
+    /// <summary>Returns normalized terrain height at the given world position.</summary>
     private float SampleHeight(Vector3 worldPosition)
     {
         Vector3 terrainPosition = WorldToTerrainPosition(worldPosition);
  
-        return _targetTerrainData.GetInterpolatedHeight((int)terrainPosition.x, (int)terrainPosition.z);
+        float lastIndex = _targetTerrainData.heightmapResolution - 1;
+        return _targetTerrainData.GetInterpolatedHeight(terrainPosition.x / lastIndex, terrainPosition.z / lastIndex)
+               / _targetTerrainData.size.y;
     }
  
+    /// <summary>Averages normalized samples inside the current brush.</summary>
     private float SampleAverageHeight(Vector3 brushWorldPosition)
     {
         (int clampedBrushX, int clampedBrushY) = ClampBrushPosition(brushWorldPosition);
@@ -266,6 +299,7 @@ public sealed class TerrainEditor : MonoBehaviour
         return sum / (clampedBrushWidth * clampedBrushHeight);
     }
  
+    /// <summary>Smooths each brush sample using its immediate neighbors.</summary>
     private void SmoothTerrain(Vector3 brushWorldPosition)
     {
         (int clampedBrushX, int clampedBrushY) = ClampBrushPosition(brushWorldPosition);
@@ -316,7 +350,8 @@ public sealed class TerrainEditor : MonoBehaviour
             }
         }
  
-        _targetTerrainData.SetHeights(clampedBrushX, clampedBrushY, smoothedHeights);
+        pendingHeightmap = _targetTerrainData;
+        pendingHeightmap.SetHeightsDelayLOD(clampedBrushX, clampedBrushY, smoothedHeights);
     }
 }
  

@@ -15,6 +15,7 @@ namespace BFL
         /// </summary>
         public static T Instance { get; private set; }
 
+        /// <summary>Registers the persistent instance and removes duplicates.</summary>
         protected virtual void Awake()
         {
             if ( Instance == null)

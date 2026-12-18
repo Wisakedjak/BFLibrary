@@ -14,67 +14,35 @@ namespace BFL
         {
             // Homing behaviour from: https://github.com/Brackeys/Homing-Missile/blob/master/Homing%20Missile/Assets/HomingMissile.cs
             
-            var direction = (Vector2) Camera.current.ScreenToWorldPoint(Input.mousePosition) - rb.position;
-
-            var localUp = rb.transform.up;
-
-            direction.Normalize();
-
-            var rotateAmount = Vector3.Cross(direction, localUp).z;
-
-            rb.angularVelocity = -rotateAmount * rotateSpeed;
-
-            rb.velocity = localUp * speed;
+            FollowMouse2D(rb, Camera.main, speed, rotateSpeed);
         }
 
-        /// <summary> 
-        /// Smoothly makes the Rigidbody2D follow the specified GameObject.
-        /// Should be used in FixedUpdate (recommended).
-        /// <param name="go">GameObject to follow.</param>
-        /// <param name="speed">Follow speed.</param>
-        /// <param name="rotateSpeed">Turning speed.</param>
-        /// </summary>
-        public static void FollowObject2D(this Rigidbody2D rb, GameObject go, float speed = 5f,
-            float rotateSpeed = 200f)
+        /// <summary>Steers the body toward the mouse using the supplied camera.</summary>
+        public static void FollowMouse2D(this Rigidbody2D rb, Camera camera, float speed = 5f, float rotateSpeed = 200f)
         {
-            // Homing behaviour from: https://github.com/Brackeys/Homing-Missile/blob/master/Homing%20Missile/Assets/HomingMissile.cs
-
-            var direction = (Vector2) go.transform.position - rb.position;
-
-            var localUp = rb.transform.up;
-
-            direction.Normalize();
-
-            var rotateAmount = Vector3.Cross(direction, localUp).z;
-
-            rb.angularVelocity = -rotateAmount * rotateSpeed;
-
-            rb.velocity = localUp * speed;
+            if (!camera) return;
+            rb.FollowPoint2D(camera.ScreenToWorldPoint(Input.mousePosition), speed, rotateSpeed);
         }
 
-        /// <summary> 
-        /// Smoothly makes the Rigidbody2D follow the specified transform.
-        /// Should be used in FixedUpdate (recommended).
-        /// <param name="trans">Transform to follow.</param>
-        /// <param name="speed">Follow speed.</param>
-        /// <param name="rotateSpeed">Turning speed.</param>
-        /// </summary>
-        public static void FollowObject2D(this Rigidbody2D rb, Transform trans, float speed = 5f,
-            float rotateSpeed = 200f)
+        /// <summary>Steers the body toward the target's world position.</summary>
+        public static void FollowObject2D(this Rigidbody2D rb, GameObject go, float speed = 5f, float rotateSpeed = 200f)
+            => rb.FollowPoint2D(go.transform.position, speed, rotateSpeed);
+
+        /// <summary>Steers the body toward the target's world position.</summary>
+        public static void FollowObject2D(this Rigidbody2D rb, Transform trans, float speed = 5f, float rotateSpeed = 200f)
+            => rb.FollowPoint2D(trans.position, speed, rotateSpeed);
+
+        /// <summary>Steer toward a world-space XY target. Call from FixedUpdate.</summary>
+        public static void FollowPoint2D(this Rigidbody2D rb, Vector2 worldPosition, float speed = 5f, float rotateSpeed = 200f)
         {
-            // Homing behaviour from: https://github.com/Brackeys/Homing-Missile/blob/master/Homing%20Missile/Assets/HomingMissile.cs
-
-            var direction = (Vector2) trans.position - rb.position;
-
-            var localUp = rb.transform.up;
-
-            direction.Normalize();
-
-            var rotateAmount = Vector3.Cross(direction, localUp).z;
-
-            rb.angularVelocity = -rotateAmount * rotateSpeed;
-
-            rb.velocity = localUp * speed;
+            Vector2 forward = rb.transform.up;
+            Vector2 direction = (worldPosition - rb.position).normalized;
+            rb.angularVelocity = Vector3.Cross(forward, direction).z * rotateSpeed;
+#if UNITY_6000_0_OR_NEWER
+            rb.linearVelocity = forward * speed;
+#else
+            rb.velocity = forward * speed;
+#endif
         }
 
         /// <summary> 
@@ -92,7 +60,7 @@ namespace BFL
         /// </summary>
         public static void GoDown(this GameObject go, float speed = 1f, Space relativeTo = Space.World)
         {
-            go.transform.Translate(Vector3.down * Time.deltaTime * speed, Space.World);
+            go.transform.Translate(Vector3.down * Time.deltaTime * speed, relativeTo);
         }
 
         /// <summary> 

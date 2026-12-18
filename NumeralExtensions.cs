@@ -102,6 +102,8 @@ namespace BFL
         /// <returns></returns>
         public static float Map (this float value, float from1, float to1, float from2, float to2)
         {
+            if (from1 == to1) throw new System.ArgumentException("Source range must have nonzero width.");
+            if (value < Mathf.Min(from1, to1) || value > Mathf.Max(from1, to1)) return -1;
             return (value - from1) / (to1 - from1) * (to2 - from2) + from2;
         }
         
@@ -118,7 +120,9 @@ namespace BFL
         /// <returns></returns>
         public static int Map (this int value, int from1, int to1, int from2, int to2)
         {
-            return (value - from1) / (to1 - from1) * (to2 - from2) + from2;
+            if (from1 == to1) throw new System.ArgumentException("Source range must have nonzero width.");
+            if (value < Mathf.Min(from1, to1) || value > Mathf.Max(from1, to1)) return -1;
+            return (int)(from2 + ((decimal)value - from1) * ((decimal)to2 - from2) / ((decimal)to1 - from1));
         }
     }
 }

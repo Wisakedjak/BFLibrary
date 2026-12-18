@@ -10,6 +10,7 @@ namespace BFL
     [AddComponentMenu("")]
     public class PooledObject : MonoBehaviour, IPooledComponent
     {
+        /// <summary>Clears parent-destruction subscriptions for the new runtime session.</summary>
         [RuntimeInitializeOnLoadMethod]
         private static void OnRuntimeLoad()
         {
@@ -23,22 +24,26 @@ namespace BFL
 
         public PrefabPool Pool { get; private set; }
 
+        /// <summary>Removes the parent destruction subscription.</summary>
         private void OnDestroy()
         {
             // Don't remain subscribed if we get destroyed without being returned
             UnsubscribeFromCallbacks();
         }
 
+        /// <summary>Subscribes this checkout to parent destruction notifications.</summary>
         void IPooledComponent.OnAcquire()
         {
             SubscribeToCallbacks();
         }
 
+        /// <summary>Unsubscribes this checkout from parent destruction notifications.</summary>
         void IPooledComponent.OnReturn()
         {
             UnsubscribeFromCallbacks();
         }
 
+        /// <summary>Registers the parent destruction listener once.</summary>
         private void SubscribeToCallbacks()
         {
             if (!isSubscribedToCallbacks)
@@ -48,6 +53,7 @@ namespace BFL
             }
         }
 
+        /// <summary>Removes the parent destruction listener if registered.</summary>
         private void UnsubscribeFromCallbacks()
         {
             if (isSubscribedToCallbacks)
@@ -57,6 +63,7 @@ namespace BFL
             }
         }
 
+        /// <summary>Returns this object when its containing parent is being destroyed.</summary>
         private void HandleOnParentDestroyed(Transform parent)
         {
             if (transform.IsChildOf(parent))
@@ -65,6 +72,7 @@ namespace BFL
             }
         }
         
+        /// <summary>Assigns the pool that created this instance.</summary>
         internal void SetPool(PrefabPool pool)
         {
             Debug.Assert(Pool == null);
@@ -117,6 +125,7 @@ namespace BFL
         }
 
 #if UNITY_EDITOR
+        /// <summary>Rejects manual installation of the runtime-only pool marker.</summary>
         private void Reset()
         {
             Debug.LogError(

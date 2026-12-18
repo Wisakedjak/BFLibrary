@@ -19,7 +19,8 @@ namespace BFL
             {
                 if (_instance == null)
                 {
-                    _instance = Instantiate( new GameObject(nameof(T)).AddComponent<T>(), Vector3.zero, Quaternion.identity);
+                    _instance = FindAnyObjectByType<T>();
+                    if (!_instance) _instance = new GameObject(typeof(T).Name).AddComponent<T>();
                 }
 
                 return _instance;
@@ -28,15 +29,17 @@ namespace BFL
         
         private static T _instance;
 
+        /// <summary>Preserves the selected lazy service and discards duplicates.</summary>
         protected virtual void Awake()
         {
-            if (_instance != this as T)
+            if (_instance && _instance != this as T)
             {
                 gameObject.Destroy();
             }
             else
             {
-                DontDestroyOnLoad(this as T);
+                _instance = this as T;
+                DontDestroyOnLoad(gameObject);
             }
         }
     }

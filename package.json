@@ -1,0 +1,17 @@
+{
+  "name": "com.infinitex.bflibrary",
+  "version": "2.2.0",
+  "displayName": "BFLibrary",
+  "unity": "2022.3",
+  "description": "Unity gameplay helpers, object pooling, and editor utilities.",
+  "dependencies": {
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.physics2d": "1.0.0",
+    "com.unity.modules.screencapture": "1.0.0",
+    "com.unity.modules.terrain": "1.0.0",
+    "com.unity.modules.terrainphysics": "1.0.0"
+  }
+}

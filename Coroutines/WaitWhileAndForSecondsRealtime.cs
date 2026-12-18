@@ -1,5 +1,4 @@
 ﻿using System;
-using JetBrains.Annotations;
 using UnityEngine;
 
 namespace BFL
@@ -14,12 +13,14 @@ namespace BFL
 
         public override bool keepWaiting => WaitForSecondsRealtime.keepWaiting || WaitWhile.keepWaiting;
         
+        /// <summary>Creates a wait for both the predicate requirement and realtime interval.</summary>
         public WaitWhileAndForSecondsRealtime(WaitWhile waitWhile, WaitForSecondsRealtime waitForSecondsRealtime)
         {
             WaitWhile = waitWhile;
             WaitForSecondsRealtime = waitForSecondsRealtime;
         }
         
+        /// <summary>Creates a wait for both the predicate requirement and realtime interval.</summary>
         public WaitWhileAndForSecondsRealtime(Func<bool> waitWhilePredicate, float waitForSecondsRealtimeTime) : this(new WaitWhile(waitWhilePredicate), new WaitForSecondsRealtime(waitForSecondsRealtimeTime)){}
     }
 }

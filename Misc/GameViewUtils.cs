@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Reflection;
 using UnityEditor;
@@ -8,6 +9,7 @@ public static class GameViewUtils
     static object gameViewSizesInstance;
     static MethodInfo getGroup;
 
+    /// <summary>Resolves internal Editor APIs for inspecting Game View sizes.</summary>
     static GameViewUtils()
     {
         // gameViewSizesInstance  = ScriptableSingleton<GameViewSizes>.instance;
@@ -23,30 +25,35 @@ public static class GameViewUtils
         AspectRatio, FixedResolution
     }
 
+    /// <summary>Adds a sample aspect ratio for testing Game View integration.</summary>
     [MenuItem("Test/AddSize")]
     public static void AddTestSize()
     {
         AddCustomSize(GameViewSizeType.AspectRatio, GameViewSizeGroupType.Standalone, 123, 456, "Test size");
     }
 
+    /// <summary>Logs whether the named test preset exists.</summary>
     [MenuItem("Test/SizeTextQuery")]
     public static void SizeTextQueryTest()
     {
         Debug.Log(SizeExists(GameViewSizeGroupType.Standalone, "Test size"));
     }
 
+    /// <summary>Logs whether the widescreen preset exists.</summary>
     [MenuItem("Test/Query16:9Test")]
     public static void WidescreenQueryTest()
     {
         Debug.Log(SizeExists(GameViewSizeGroupType.Standalone, "16:9"));
     }
 
+    /// <summary>Selects the widescreen Game View preset.</summary>
     [MenuItem("Test/Set16:9")]
     public static void SetWidescreenTest()
     {
         SetSize(FindSize(GameViewSizeGroupType.Standalone, "16:9"));
     }
 
+    /// <summary>Selects the test resolution if it exists.</summary>
     [MenuItem("Test/SetTestSize")]
     public static void SetTestSize()
     {
@@ -55,8 +62,10 @@ public static class GameViewUtils
             SetSize(idx);
     }
 
+    /// <summary>Selects a Game View size by its group index.</summary>
     public static void SetSize(int index)
     {
+        if (index < 0) return;
         var gvWndType = typeof(Editor).Assembly.GetType("UnityEditor.GameView");
         var selectedSizeIndexProp = gvWndType.GetProperty("selectedSizeIndex",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
@@ -64,26 +73,27 @@ public static class GameViewUtils
         selectedSizeIndexProp.SetValue(gvWnd, index, null);
     }
 
+    /// <summary>Logs whether the example dimensions exist.</summary>
     [MenuItem("Test/SizeDimensionsQuery")]
     public static void SizeDimensionsQueryTest()
     {
         Debug.Log(SizeExists(GameViewSizeGroupType.Standalone, 123, 456));
     }
 
+    /// <summary>Adds a named size and selects it in the Game View.</summary>
     public static void AddAndSelectCustomSize(GameViewSizeType viewSizeType, GameViewSizeGroupType sizeGroupType, int width, int height, string text)
     {
         AddCustomSize(viewSizeType, sizeGroupType, width, height, text);
-        int idx = GameViewUtils.FindSize(GameViewSizeGroupType.Standalone, width, height);
+        int idx = GameViewUtils.FindSize(sizeGroupType, width, height);
         GameViewUtils.SetSize(idx);
     }
 
+    /// <summary>Adds a custom aspect ratio or resolution to the requested size group.</summary>
     public static void AddCustomSize(GameViewSizeType viewSizeType, GameViewSizeGroupType sizeGroupType, int width, int height, string text)
     {
         var group = GetGroup(sizeGroupType);
         var addCustomSize = getGroup.ReturnType.GetMethod("AddCustomSize"); // or group.GetType().
-        var gvsType = typeof(Editor).Assembly.GetType("UnityEditor.GameViewSize");
-        string assemblyName = "UnityEditor.dll";
-        Assembly assembly = Assembly.Load(assemblyName);
+        Assembly assembly = typeof(Editor).Assembly;
         Type gameViewSize = assembly.GetType("UnityEditor.GameViewSize");
         Type gameViewSizeType = assembly.GetType("UnityEditor.GameViewSizeType");
         ConstructorInfo ctor = gameViewSize.GetConstructor(new Type[]
@@ -97,11 +107,13 @@ public static class GameViewUtils
         addCustomSize.Invoke(group, new object[] { newSize });
     }
 
+    /// <summary>Checks whether a matching size is registered in the group.</summary>
     public static bool SizeExists(GameViewSizeGroupType sizeGroupType, string text)
     {
         return FindSize(sizeGroupType, text) != -1;
     }
 
+    /// <summary>Returns the matching Game View size index, or -1 if absent.</summary>
     public static int FindSize(GameViewSizeGroupType sizeGroupType, string text)
     {
         // GameViewSizes group = gameViewSizesInstance.GetGroup(sizeGroupType);
@@ -127,11 +139,13 @@ public static class GameViewUtils
         return -1;
     }
 
+    /// <summary>Checks whether a matching size is registered in the group.</summary>
     public static bool SizeExists(GameViewSizeGroupType sizeGroupType, int width, int height)
     {
         return FindSize(sizeGroupType, width, height) != -1;
     }
 
+    /// <summary>Returns the matching Game View size index, or -1 if absent.</summary>
     public static int FindSize(GameViewSizeGroupType sizeGroupType, int width, int height)
     {
         // goal:
@@ -161,19 +175,23 @@ public static class GameViewUtils
         return -1;
     }
 
+    /// <summary>Resolves Unity's internal size group for the target platform.</summary>
     static object GetGroup(GameViewSizeGroupType type)
     {
         return getGroup.Invoke(gameViewSizesInstance, new object[] { (int)type });
     }
 
+    /// <summary>Logs the active Game View size group.</summary>
     [MenuItem("Test/LogCurrentGroupType")]
     public static void LogCurrentGroupType()
     {
         Debug.Log(GetCurrentGroupType());
     }
+    /// <summary>Returns the active Game View platform group.</summary>
     public static GameViewSizeGroupType GetCurrentGroupType()
     {
         var getCurrentGroupTypeProp = gameViewSizesInstance.GetType().GetProperty("currentGroupType");
         return (GameViewSizeGroupType)(int)getCurrentGroupTypeProp.GetValue(gameViewSizesInstance, null);
     }
 }
+#endif

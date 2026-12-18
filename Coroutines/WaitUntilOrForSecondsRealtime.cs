@@ -13,12 +13,14 @@ namespace BFL
 
         public override bool keepWaiting => WaitForSecondsRealtime.keepWaiting && WaitUntil.keepWaiting;
 
+        /// <summary>Creates a wait that ends on the predicate requirement or realtime timeout.</summary>
         public WaitUntilOrForSecondsRealtime(WaitUntil waitUntil, WaitForSecondsRealtime waitForSecondsRealtime)
         {
             WaitUntil = waitUntil;
             WaitForSecondsRealtime = waitForSecondsRealtime;
         }
         
+        /// <summary>Creates a wait that ends on the predicate requirement or realtime timeout.</summary>
         public WaitUntilOrForSecondsRealtime(Func<bool> waitUntilPredicate, float waitForSecondsRealtimeTime) : this(new WaitUntil(waitUntilPredicate), new WaitForSecondsRealtime(waitForSecondsRealtimeTime)){}
     }
 }

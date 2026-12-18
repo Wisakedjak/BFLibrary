@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 using UnityEngine;
 
 namespace BFL
@@ -37,6 +39,8 @@ namespace BFL
             new ScreenShootData(new Vector2(1920, 1080), "16:9"),
         };
 
+#if UNITY_EDITOR
+        /// <summary>Starts a capture sequence when Space is pressed.</summary>
         private void Update()
         {
             if (Input.GetKeyDown(KeyCode.Space) && !isTakingScreenshot)
@@ -46,6 +50,7 @@ namespace BFL
             }
         }
         
+        /// <summary>Captures all enabled preset groups in sequence.</summary>
         private IEnumerator TakeScreenShotsInOrder()
         {
             isTakingScreenshot = true;
@@ -68,35 +73,35 @@ namespace BFL
             isTakingScreenshot = false;
         }
 
+        /// <summary>Selects each preset size and saves the resulting frame to disk.</summary>
         private IEnumerator TakeScreenShot(List<ScreenShootData> screenShootData)
         {
             foreach (var t in screenShootData)
             {
-                if (!GameViewUtils.SizeExists(GameViewUtils.GetCurrentGroupType(), (int)t.screenResolution.x, (int)t.screenResolution.y))
-                {
-                    SetScreenResolution(t.screenResolution, t.name);
-                    
-                }
-
-                if (isVertical)
-                {
-                    (t.screenResolution.x, t.screenResolution.y) = (t.screenResolution.y, t.screenResolution.x);
-                }
-                GameViewUtils.SetSize(GameViewUtils.FindSize(GameViewUtils.GetCurrentGroupType(), (int)t.screenResolution.x, (int)t.screenResolution.y));
-                yield return new WaitForSeconds(1f);
+                Vector2 size = isVertical ? new Vector2(t.screenResolution.y, t.screenResolution.x) : t.screenResolution;
+                var group = GameViewUtils.GetCurrentGroupType();
+                if (!GameViewUtils.SizeExists(group, (int)size.x, (int)size.y))
+                    SetScreenResolution(size, t.name);
+                int index = GameViewUtils.FindSize(group, (int)size.x, (int)size.y);
+                if (index < 0) continue;
+                GameViewUtils.SetSize(index);
+                yield return new WaitForSecondsRealtime(1f);
                 ScreenCapture.CaptureScreenshot($"{path}/screenshot--{t.name}-{_count}.png");
-                yield return new WaitForSeconds(1f);
+                yield return new WaitForSecondsRealtime(1f);
             }
 
            
         }
         
+        /// <summary>Registers a custom Game View resolution for capturing frames.</summary>
         private void SetScreenResolution(Vector2 resolution,string name)
         {
             GameViewUtils.AddCustomSize(GameViewUtils.GameViewSizeType.FixedResolution,GameViewUtils.GetCurrentGroupType(), (int)resolution.x, (int)resolution.y, name);
         }
+#endif
     }
 
+#if UNITY_EDITOR
     [CustomEditor(typeof(ScreenShooter))]
     public class ScreenShooterEditorScript : Editor
     {
@@ -106,6 +111,7 @@ namespace BFL
         SerializedProperty screenShootDatasProp;
         SerializedProperty pathProp;
 
+        /// <summary>Caches the serialized fields displayed by the screenshot inspector.</summary>
         private void OnEnable()
         {
             iosProp = serializedObject.FindProperty("ios");
@@ -115,6 +121,7 @@ namespace BFL
             pathProp = serializedObject.FindProperty("path");
         }
 
+        /// <summary>Draws the capture settings and applies inspector edits.</summary>
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
@@ -136,6 +143,7 @@ namespace BFL
     [CustomPropertyDrawer(typeof(FolderPathAttribute))]
     public class FolderPathDrawer : PropertyDrawer
     {
+        /// <summary>Draws the screenshot output folder picker.</summary>
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
             EditorGUI.BeginProperty(position, label, property);
@@ -156,10 +164,12 @@ namespace BFL
                 }
             }
 
+            EditorGUI.EndDisabledGroup();
             EditorGUI.EndProperty();
         }
     }
 
+#endif
     public class FolderPathAttribute : PropertyAttribute
     {
     }
@@ -170,6 +180,7 @@ namespace BFL
             public Vector2 screenResolution;
             public string name;
             
+            /// <summary>Creates a named screenshot preset with pixel dimensions.</summary>
             public ScreenShootData(Vector2 screenResolution, string name)
             {
                 this.screenResolution = screenResolution;

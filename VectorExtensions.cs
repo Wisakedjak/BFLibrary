@@ -139,7 +139,7 @@ namespace BFL
         /// <returns>Vector2 from array</returns>
         public static Vector2 ToVector2(this float[] array)
         {
-            if (array.Length != 2) return Vector2.negativeInfinity;
+            if (array == null || array.Length != 2) return Vector2.negativeInfinity;
 
             return new Vector2(array[0], array[1]);
         }
@@ -151,7 +151,7 @@ namespace BFL
         /// <returns>Vector2 from array</returns>
         public static Vector3 ToVector3(this float[] array)
         {
-            if (array.Length != 2) return Vector3.negativeInfinity;
+            if (array == null || array.Length != 3) return Vector3.negativeInfinity;
 
             return new Vector3(array[0], array[1],array[2]);
         }
@@ -185,7 +185,7 @@ namespace BFL
         /// <returns>Vector2 from angle</returns>
         public static Vector2 VectorFromAngle(this float angle, UnitType unitType = UnitType.Deg, float magnitude = 1f)
         {
-            var converter = unitType == UnitType.Deg ? Mathf.Rad2Deg : 1;
+            var converter = unitType == UnitType.Deg ? Mathf.Deg2Rad : 1;
 
             return new Vector2(
                 Mathf.Cos(angle * converter),
@@ -202,7 +202,7 @@ namespace BFL
         public static float AngleFromVector(this Vector2 vector2, UnitType unitType = UnitType.Deg, float angleOffset = 0f)
         {
             var converter = unitType == UnitType.Deg ? Mathf.Rad2Deg : 1;
-            return Mathf.Atan2(vector2.y, vector2.x) * converter + angleOffset;
+            return Mathf.Repeat(Mathf.Atan2(vector2.y, vector2.x) * converter + angleOffset, unitType == UnitType.Deg ? 360f : 2f * Mathf.PI);
         }
 
         /// <summary> 
@@ -212,12 +212,10 @@ namespace BFL
         /// <returns>Rotated Vector2</returns>
         public static Vector2 RotateByAngle(this Vector2 v, float angle, UnitType unitType)
         {
-            var converter = unitType == UnitType.Deg ? Mathf.Rad2Deg : 1;
-
-            v.x = Mathf.Cos((angle + v.AngleFromVector(unitType)) * converter) * v.magnitude;
-            v.y = Mathf.Sin((angle + v.AngleFromVector(unitType)) * converter) * v.magnitude;
-
-            return v;
+            float radians = unitType == UnitType.Deg ? angle * Mathf.Deg2Rad : angle;
+            float cos = Mathf.Cos(radians);
+            float sin = Mathf.Sin(radians);
+            return new Vector2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
         }
         
         /// <summary>

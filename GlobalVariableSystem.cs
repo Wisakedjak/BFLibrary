@@ -6,13 +6,13 @@ namespace BFL
     {
 
         private static readonly object lockObject = new object();
-        private static Dictionary<string, object> variablesDictionary = new Dictionary<string, object>();
+        private static readonly Dictionary<string, object> variablesDictionary = new Dictionary<string, object>();
 
         /// <summary>
-        /// The underlying key-value storage (dictionary).
+        /// The snapshot of the key-value storage (dictionary).
         /// </summary>
-        /// <value>Gets the underlying variables dictionary</value>
-        public static Dictionary<string, object> VariablesDictionary => variablesDictionary;
+        /// <value>Gets a snapshot of the variables dictionary</value>
+        public static Dictionary<string, object> VariablesDictionary => GetAll();
 
         /// <summary>
         /// Retrieves all global variables.
@@ -20,7 +20,7 @@ namespace BFL
         /// <returns>The global variables dictionary object.</returns>
         public static Dictionary<string, object> GetAll()
         {
-            return variablesDictionary;
+            lock (lockObject) return new Dictionary<string, object>(variablesDictionary);
         }
 
         /// <summary>
@@ -31,12 +31,30 @@ namespace BFL
         /// <returns>The casted variable value</returns>
         public static T Get<T>(string key)
         {
-            if (variablesDictionary == null || !variablesDictionary.ContainsKey(key))
-            {
-                return default(T);
-            }
+            return TryGet<T>(key, out var value) ? value : default;
+        }
 
-            return (T)variablesDictionary[key];
+        /// <summary>Attempts a typed read and returns false for missing or incompatible values.</summary>
+        public static bool TryGet<T>(string key, out T value)
+        {
+            lock (lockObject)
+            {
+                if (variablesDictionary.TryGetValue(key, out var stored))
+                {
+                    if (stored is T typed)
+                    {
+                        value = typed;
+                        return true;
+                    }
+                    if (stored == null && default(T) is null)
+                    {
+                        value = default;
+                        return true;
+                    }
+                }
+                value = default;
+                return false;
+            }
         }
 
         /// <summary>
@@ -49,10 +67,6 @@ namespace BFL
         {
             lock (lockObject)
             {
-                if (variablesDictionary == null)
-                {
-                    variablesDictionary = new Dictionary<string, object>();
-                }
                 variablesDictionary[key] = value;
             }
         }

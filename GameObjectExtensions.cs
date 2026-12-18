@@ -32,8 +32,10 @@ namespace BFL
         /// <returns>True if it's playing; false otherwise.</returns>
         public static bool IsAnimatorPlaying(this Animator animator)
         {
-            return animator.GetCurrentAnimatorStateInfo(0).length >
-                animator.GetCurrentAnimatorStateInfo(0).normalizedTime;
+            if (!animator || !animator.isActiveAndEnabled || !animator.runtimeAnimatorController || animator.speed == 0f) return false;
+            var state = animator.GetCurrentAnimatorStateInfo(0);
+            float speed = animator.speed * state.speed * state.speedMultiplier;
+            return speed != 0f && (state.loop || (speed > 0f ? state.normalizedTime < 1f : state.normalizedTime > 0f));
         }
 
         /// <summary>

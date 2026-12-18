@@ -7,6 +7,7 @@ namespace BFL
     internal interface IPooledLifetime
     {
         bool IsValid { get; }
+        /// <summary>Marks this checkout as ended.</summary>
         void MarkInvalid();
     }
 
@@ -22,6 +23,7 @@ namespace BFL
         private bool isValid;
         public virtual bool IsValid => isValid;
 
+        /// <summary>Creates a handle for one checkout from the given pool.</summary>
         public PooledInstance(IPool pool)
         {
             Debug.Assert(pool != null);
@@ -30,6 +32,7 @@ namespace BFL
         }
 
         // Explicitly implement the IPooledLifetime interface so this has to be called very intentionally
+        /// <summary>Marks this checkout as ended.</summary>
         void IPooledLifetime.MarkInvalid()
         {
             Assert.IsTrue(isValid);
@@ -38,37 +41,32 @@ namespace BFL
 
         // Implicitly convert pooled instances to bools by comparing against null. This matches Unity's 
         // default behavior when casting a UnityEngine.Object to a bool
+        /// <summary>Tests whether the handle represents a live checkout.</summary>
         public static implicit operator bool(PooledInstance pooledInstance)
         {
             return pooledInstance != null;
         }
 
         // Mirror Unity's default behavior where comparing against null can be used to check if an object is still valid or not
+        /// <summary>Compares checkout identities with Unity-style null semantics.</summary>
         public static bool operator ==(PooledInstance x, PooledInstance y) => CompareInstances(x, y);
 
+        /// <summary>Compares checkout identities with Unity-style null semantics.</summary>
         public static bool operator !=(PooledInstance x, PooledInstance y) => !CompareInstances(x, y);
 
+        /// <summary>Tests equality using the same semantics as the type's comparison contract.</summary>
         public override bool Equals(System.Object obj)
         {
-            //Check for null and compare run-time types.
-            if ((obj == null) || this.GetType() != obj.GetType())
-            {
-                return false;
-            }
-            else
-            {
-                PooledInstance other = (PooledInstance)obj;
-                return (this.Pool == other.Pool) &&
-                       (this.IsValid == other.IsValid);
-            }
+            return ReferenceEquals(this, obj);
         }
 
+        /// <summary>Returns a hash consistent with Equals.</summary>
         public override int GetHashCode()
         {
-            // Require this to be implemented in a child class that has enough information to generate a unique hashcode
-            throw new NotImplementedException();
+            return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
         }
 
+        /// <summary>Compares handles by identity and treats an invalid handle as null.</summary>
         private static bool CompareInstances(PooledInstance x, PooledInstance y)
         {
             if (ReferenceEquals(x, y))
@@ -118,17 +116,20 @@ namespace BFL
             }
         }
 
+        /// <summary>Creates a handle for one checkout from the given pool.</summary>
         public PooledInstance(T instance, IPool pool) : base(pool)
         {
             Assert.IsNotNull(instance);
             this.instance = instance;
         }
 
+        /// <summary>Returns the backing reference without checking its lifetime.</summary>
         protected T GetRawInstance() => instance;
 
         // Implicitly convert pooled instances to their backing type so that users can assign directly
         // to the backing type if they want to. (This will deprive them of access to checking if their instance
         // is still valid or if something has returned it to the pool, however.)
+        /// <summary>Resolves a valid handle to its object or null.</summary>
         public static implicit operator T(PooledInstance<T> pooledInstance)
         {
             if (pooledInstance != null)
@@ -139,21 +140,7 @@ namespace BFL
             return null;
         }
 
-        public override bool Equals(System.Object obj)
-        {
-            if (!base.Equals(obj))
-            {
-                return false;
-            }
 
-            PooledInstance<T> other = (PooledInstance<T>)obj;
-            return (this.Instance == other.Instance);
-        }
-
-        public override int GetHashCode()
-        {
-            return HashCode.Combine(Pool.GetHashCode(), Instance.GetHashCode());
-        }
     }
 
     /// <summary>
@@ -169,6 +156,7 @@ namespace BFL
 
         public T RawInstance => GetRawInstance();
 
+        /// <summary>Creates a checkout handle that also detects destruction of its Unity object.</summary>
         public PooledPrefabInstance(T instance, IPool pool) : base(instance, pool)
         {
         }

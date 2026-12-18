@@ -16,7 +16,7 @@ namespace BFL.UI
         [HideInInspector] [SerializeField] private float additionalScaleOld = 1;
 
         [SerializeField] private bool useLerpScale = false;
-        private LerpScale lerpScale_0_5;
+        private bool previousUseLerpScale;
 
         #region temp vars
 
@@ -36,11 +36,13 @@ namespace BFL.UI
 
         #region regular
 
+        /// <summary>Applies the initial scale.</summary>
         void Start()
         {
             SetScale();
         }
 
+        /// <summary>Checks for screen or settings changes.</summary>
         void Update()
         {
             SetScale();
@@ -48,21 +50,24 @@ namespace BFL.UI
 
         #endregion regular
 
+        /// <summary>Updates the sprite scale when the reference or screen ratio changes.</summary>
         void SetScale()
         {
             #region validate
 
             Height_Width = Mathf.Clamp01(Height_Width);
-            additionalScale = Mathf.Clamp01(additionalScale);
+            additionalScale = Mathf.Max(0f, additionalScale);
             baseRatio = Mathf.Clamp(baseRatio, 0.3f, 2.5f);
             lerpRatio = Mathf.Clamp(lerpRatio, 0.3f, 2.5f);
             lerpScale = Mathf.Clamp(lerpScale, 0.3f, 2.5f);
 
             #endregion validate
 
+            bool modeChanged = previousUseLerpScale != useLerpScale;
+            previousUseLerpScale = useLerpScale;
             if (!useLerpScale)
             {
-                if (width != Screen.width || height != Screen.height || baseRatio != baseRatioOld ||
+                if (modeChanged || width != Screen.width || height != Screen.height || baseRatio != baseRatioOld ||
                     Height_Width != Height_WidthOld || additionalScaleOld != additionalScale)
                 {
                     width = Screen.width;
@@ -77,7 +82,7 @@ namespace BFL.UI
 
             else
             {
-                if (width != Screen.width || height != Screen.height || baseRatio != baseRatioOld ||
+                if (modeChanged || width != Screen.width || height != Screen.height || baseRatio != baseRatioOld ||
                     Height_Width != Height_WidthOld || additionalScaleOld != additionalScale ||
                     lerpRatio != lerpRatioOld || lerpScale != lerpScaleOld)
                 {
@@ -99,6 +104,7 @@ namespace BFL.UI
                           currRatio + " ;scale: " + sc);
         }
 
+        /// <summary>Computes uniform scale from the current and reference aspect ratios.</summary>
         void BaseScale()
         {
             sc = currRatio / baseRatio;
@@ -108,10 +114,12 @@ namespace BFL.UI
             gameObject.transform.localScale = new Vector3(sc, sc, sc);
         }
 
+        /// <summary>Interpolates the scale between the configured aspect-ratio anchors.</summary>
         void LerpScale()
         {
-            float t = (lerpRatio - baseRatio) * (lerpScale - 1f);
-            if (t != 0) sc = (currRatio - baseRatio) / t + 1f;
+            float span = lerpRatio - baseRatio;
+            float t = Mathf.Approximately(span, 0f) ? 0f : (currRatio - baseRatio) / span;
+            sc = Mathf.LerpUnclamped(1f, lerpScale, t) * additionalScale;
             gameObject.transform.localScale = new Vector3(sc, sc, sc);
         }
     }
@@ -121,24 +129,28 @@ namespace BFL.UI
         public float scale = 1;
         public Vector3 offset = Vector3.zero;
 
+        /// <summary>Compares two scale settings by scale and offset.</summary>
         public static bool operator ==(LerpScale lS1, LerpScale lS2)
         {
-            return ((lS1 != null) && (lS2 != null) && (lS1.scale == lS2.scale) && (lS1.offset == lS2.offset));
+            return ReferenceEquals(lS1, lS2) || (!(lS1 is null) && lS1.Equals(lS2));
         }
 
+        /// <summary>Compares two scale settings by scale and offset.</summary>
         public static bool operator !=(LerpScale lS1, LerpScale lS2)
         {
-            return ((lS1 == null) || (lS2 == null) || (lS1.scale != lS2.scale) || (lS1.offset != lS2.offset));
+            return !(lS1 == lS2);
         }
 
+        /// <summary>Returns a hash consistent with Equals.</summary>
         public override int GetHashCode()
         {
-            return base.GetHashCode();
+            return (scale.GetHashCode() * 397) ^ offset.GetHashCode();
         }
 
+        /// <summary>Tests equality using the same semantics as the type's comparison contract.</summary>
         public override bool Equals(object obj)
         {
-            return base.Equals(obj);
+            return obj is LerpScale other && scale.Equals(other.scale) && offset.Equals(other.offset);
         }
     }
 }
