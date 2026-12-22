@@ -8,6 +8,18 @@ Unity için yeniden kullanılabilir oyun bileşenleri ve C# yardımcıları. Aş
 2. Oyun kodunuz kendi assembly definition dosyasındaysa referanslarına `BFL` ekleyin.
 3. Fare veya Space tuşunu doğrudan okuyan örnek bileşenler için klasik Input Manager'ı etkinleştirin. Yeni Input System kullanan projelerde hareket hedefini kendi input action'ınızdan `FollowPoint2D` metoduna iletebilirsiniz.
 
+## Fork ile sürüm yayımlama
+
+1. Güncel `main` üzerinden yaptığınız paket değişikliklerini test edip commit edin. Sürüm numarasını ve değişiklik listesini elle düzenlemeniz gerekmez.
+2. Fork'ta bu commit'e sağ tıklayın ve **Create Tag** ile örneğin `release/2.2.1` etiketini oluşturun. İsterseniz etiket açıklamasının ilk satırına kısa bir sürüm özeti yazın. Açıklama yoksa paket değişikliklerinin commit başlıkları kullanılır.
+3. Yalnızca bu yeni etiketi push edin. [GitHub Actions](https://github.com/Wisakedjak/BFLibrary/actions/workflows/publish-bflibrary.yml) sayfasında **publish** adımının başarılı olduğunu kontrol edin.
+
+Otomasyon kaynak commit'i korur. Ayrı bir yayın commit'inde `package.json` ve `CHANGELOG.md` dosyalarını günceller, doğrular ve `v2.2.1` etiketini oluşturur. Yayımlanan paketi görmek için [sürüm etiketini](https://github.com/Wisakedjak/BFLibrary/tags) açın. `main` dalında geliştirme sürümü kalır. Kaynak değişikliklerinizi ekiple paylaşmak için dalınızı normal şekilde push edin veya birleştirin.
+
+Her yayın için önceki sürümden büyük, yeni bir `release/X.Y.Z` etiketi kullanın. Önceki yayının kaynak commit'i geçmişinizde bulunmalıdır. Yalnızca dokümantasyon veya otomasyon değişiklikleri yayın başlatmaz. Doğrudan `vX.Y.Z` etiketi oluşturmayın ve yayımlanmış etiketleri taşımayın.
+
+Trigon Framework 1.1.2 ve üzerini kullanan oyunlarda doğrudan Git bağımlılığı olarak kurulan BFLibrary güncellemeleri Unity açılışında sunulur. Elle kontrol etmek için **Tools → Trigon → Package Manager** menüsünü açın. Diskten kurulan paketler otomatik güncellenmez.
+
 ## Nesne havuzu
 
 Sahneye bir **GlobalPool** ekleyin. Aşağıdaki bileşene Project penceresinden bir efekt prefabının Transform'unu atayın. İlk 16 örnek önceden hazırlanır. Bir anda daha fazlası gerekirse havuz 32'ye kadar büyür. Bütçe doluyken yeni efekt atlanır.
